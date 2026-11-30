@@ -418,7 +418,7 @@ class Profile(commands.Cog):
         await interaction.response.send_message(embed=view.build_embed(), view=view)
         view.message = await interaction.original_response()
 
-    @app_commands.command(name="wishlist", description="Manage your wishlist. Boost wish cards per tier to roll them more often, and get a DM when one appears.")
+    @app_commands.command(name="wishlist", description="Manage your wishlist. Boost wish cards to roll them more often and get a DM when one appears.")
     async def wishlist(self, interaction: discord.Interaction):
         user = await func.get_user(interaction.user.id)
         view = WishListView(interaction, user)
