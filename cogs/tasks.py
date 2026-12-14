@@ -3,22 +3,27 @@ import functions as func
 import events
 
 from discord.ext import commands, tasks
-from views import DropView, BattlepassXPDropView
+from views import DropView, BattlepassXPDropView, HolidayGiftBoxDropView, GiantSnowmanDropView
 
 class Tasks(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.invisible = False
         self.warned_users = set()
+        self._snowman_initialized = False
 
         self.drop_card.start()
         self.drop_battlepass_xp.start()
+        self.drop_holiday_gift_box.start()
+        self.drop_giant_snowman.start()
         self.cache_clear.start()
         self.reminder.start()
 
     def cog_unload(self):
         self.drop_card.cancel()
         self.drop_battlepass_xp.cancel()
+        self.drop_holiday_gift_box.cancel()
+        self.drop_giant_snowman.cancel()
         self.cache_clear.cancel()
         self.reminder.cancel()
     
@@ -197,6 +202,71 @@ class Tasks(commands.Cog):
         except Exception as e:
             func.logger.error("An exception occurred in the Battle Pass XP drop task.", exc_info=e)
 
+    @tasks.loop(minutes=5.0)
+    async def drop_holiday_gift_box(self) -> None:
+        await self.bot.wait_until_ready()
+
+        try:
+            if not events.xmas_gingerbread_active():
+                return
+
+            if events.gift_box_spawn_roll():
+                channel = self.bot.get_channel(random.choice(func.settings.GAME_CHANNEL_IDS))
+                if channel:
+                    gift_cfg = events.xmas_gingerbread_settings().get("gift_box") or {}
+                    timeout = int(gift_cfg.get("timeout_seconds", 70))
+                    view = HolidayGiftBoxDropView(timeout=timeout)
+                    view.message = await channel.send(
+                        content=f"**Hurry up! This Holiday Gift Box expires: <t:{round(time.time()) + timeout}:R>**",
+                        embed=view.build_embed(),
+                        view=view,
+                    )
+                    func.logger.info(
+                        f"A Holiday Gift Box drop has been posted in {channel.name}({channel.id})"
+                    )
+        except Exception as e:
+            func.logger.error("An exception occurred in the Holiday Gift Box drop task.", exc_info=e)
+
+    @tasks.loop(hours=3.0)
+    async def drop_giant_snowman(self) -> None:
+        await self.bot.wait_until_ready()
+
+        try:
+            next_hours = events.snowman_next_interval_hours()
+            self.drop_giant_snowman.change_interval(hours=next_hours)
+
+            # Avoid spawning a Giant Snowman immediately on every bot restart.
+            if not self._snowman_initialized:
+                self._snowman_initialized = True
+                return
+
+            if not events.xmas_gingerbread_active():
+                return
+
+            channel = self.bot.get_channel(random.choice(func.settings.GAME_CHANNEL_IDS))
+            if channel:
+                snowman_cfg = events.xmas_gingerbread_settings().get("snowman") or {}
+                required = int(snowman_cfg.get("required_players", 5))
+                timeout = int(snowman_cfg.get("timeout_seconds", 90))
+                view = GiantSnowmanDropView(required_players=required, timeout=timeout)
+                view.message = await channel.send(
+                    content=f"**Team up! The Giant Snowman freezes solid: <t:{round(time.time()) + timeout}:R>**",
+                    embed=view.build_embed(),
+                    view=view,
+                )
+                func.logger.info(
+                    f"A Giant Snowman drop ({required} players) has been posted in {channel.name}({channel.id}). "
+                    f"Next check in {next_hours}h."
+                )
+        except Exception as e:
+            func.logger.error("An exception occurred in the Giant Snowman drop task.", exc_info=e)
+
+    async def check_secret_santa_reveal(self) -> None:
+        if not events.xmas_secret_santa_reveal_due():
+            return
+        from cogs.christmas import run_secret_santa_reveal
+        await run_secret_santa_reveal(self.bot)
+
     @tasks.loop(minutes=60.0)
     async def cache_clear(self):
         await self.bot.wait_until_ready()
@@ -215,6 +285,7 @@ class Tasks(commands.Cog):
             # Verifying and Updating Quiz Reward Data in Database
             self.bot.loop.create_task(self.distribute_monthly_quiz_rewards())
             self.bot.loop.create_task(self.reset_user_cards())
+            self.bot.loop.create_task(self.check_secret_santa_reveal())
 
         except Exception as e:
             func.logger.error("An exception occurred in the cache clear task.", exc_info=e)

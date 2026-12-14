@@ -491,6 +491,97 @@ def describe_xmas_stocking(rewards: Counter, lucky: Counter) -> str:
     return "\n".join(lines)
 
 
+def xmas_secret_santa_settings() -> dict[str, Any]:
+    return get_xmas_settings().get("secret_santa") or {}
+
+
+def xmas_secret_santa_deposit_open() -> bool:
+    cfg = xmas_secret_santa_settings()
+    if not (get_xmas_settings().get("enabled") and cfg.get("enabled")):
+        return False
+    if _xmas_countdown_settings().get("force_day") is not None:
+        return True
+    try:
+        deadline = date.fromisoformat(str(cfg["deposit_deadline"]))
+    except (KeyError, ValueError):
+        return False
+    return _xmas_today() < deadline
+
+
+def xmas_secret_santa_reveal_due() -> bool:
+    cfg = xmas_secret_santa_settings()
+    if not (get_xmas_settings().get("enabled") and cfg.get("enabled")):
+        return False
+    try:
+        reveal_date = date.fromisoformat(str(cfg["reveal_date"]))
+    except (KeyError, ValueError):
+        return False
+    return _xmas_today() >= reveal_date
+
+
+def xmas_gingerbread_settings() -> dict[str, Any]:
+    return get_xmas_settings().get("gingerbread_drops") or {}
+
+
+def xmas_gingerbread_active() -> bool:
+    cfg = xmas_gingerbread_settings()
+    if not (get_xmas_settings().get("enabled") and cfg.get("enabled")):
+        return False
+    if _xmas_countdown_settings().get("force_day") is not None:
+        return True
+    try:
+        start = date.fromisoformat(str(cfg["start_date"]))
+        end = date.fromisoformat(str(cfg["end_date"]))
+    except (KeyError, ValueError):
+        return False
+    return start <= _xmas_today() <= end
+
+
+def gift_box_spawn_roll() -> bool:
+    """Same spawn check as random card and Battle Pass XP drops (1 in 6, scaled by the day's drop buff)."""
+    return drop_spawn_roll()
+
+
+def roll_gift_box_rewards() -> dict[str, Any]:
+    """Rolls all three guaranteed Holiday Gift Box rewards."""
+    gift_cfg = xmas_gingerbread_settings().get("gift_box") or {}
+    candies = _roll_range(gift_cfg.get("candies_range") or [50, 150])
+    roll_tiers = gift_cfg.get("roll_tiers") or ["rare", "epic"]
+    potion_types = gift_cfg.get("potion_types") or ["luck", "speed"]
+    potion_levels = gift_cfg.get("potion_levels") or ["i", "ii"]
+    return {
+        "candies": candies,
+        "roll_tier": random.choice(roll_tiers),
+        "potion_type": random.choice(potion_types),
+        "potion_level": random.choice(potion_levels),
+    }
+
+
+def roll_snowman_rewards() -> dict[str, Any]:
+    """Rolls per-participant Giant Snowman rewards."""
+    snowman_cfg = xmas_gingerbread_settings().get("snowman") or {}
+    rewards_cfg = snowman_cfg.get("rewards") or {}
+    bp_xp = int(_as_float(rewards_cfg.get("bp_xp", 50), 50))
+    roll_tiers = rewards_cfg.get("roll_tiers") or ["epic", "legendary"]
+    potion_types = rewards_cfg.get("potion_types") or ["luck", "speed"]
+    potion_levels = rewards_cfg.get("potion_levels") or ["ii", "iii"]
+    potion_count = _roll_range(rewards_cfg.get("potion_count") or [1, 2])
+    return {
+        "bp_xp": bp_xp,
+        "roll_tier": random.choice(roll_tiers),
+        "potion_type": random.choice(potion_types),
+        "potion_level": random.choice(potion_levels),
+        "potion_count": max(1, potion_count),
+    }
+
+
+def snowman_next_interval_hours() -> int:
+    snowman_cfg = xmas_gingerbread_settings().get("snowman") or {}
+    choices = snowman_cfg.get("interval_hours_choices") or [2, 3, 4]
+    valid = [max(1, int(c)) for c in choices if isinstance(c, (int, float)) and c >= 1]
+    return random.choice(valid or [2, 3, 4])
+
+
 def cooldown_factor() -> float:
     event_factor = 1.0
     if is_active():

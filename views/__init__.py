@@ -22,3 +22,4 @@ from .musiclearderboard import MusicLeaderboardView
 from .wishlist import WishListView
 from .multi_id_modal import MultiIDModal
 from .quests import QuestsView
+from .christmas_drops import HolidayGiftBoxDropView, GiantSnowmanDropView

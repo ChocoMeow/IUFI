@@ -110,6 +110,7 @@ LEGACY_ALIASES = {
     "tr": "togglereminder",
     "h": "help",
     "xc": "xmascountdown",
+    "ss": "secretsanta",
 }
 
 # Message commands supply these values after the regular slash-command arguments.

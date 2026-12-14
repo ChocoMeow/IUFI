@@ -1,6 +1,7 @@
 .env
 questions.json
 bot_state.json
+secret_santa_state.json
 /images
 /newImages
 /musicTracks

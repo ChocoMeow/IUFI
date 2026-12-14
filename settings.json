@@ -14,6 +14,7 @@
     "IGNORE_CHANNEL_IDS": [1004494130874953769, 987354694236131418],
     "GAME_CHANNEL_IDS": [1155772660979093555, 1155772719909044224, 1155772738858913792, 1155772756730859580],
     "ADMIN_IDS": [605776164744724512, 705783356767338648, 1223531350972174337, 236400388847173632],
+    "BUG_REPORT_CHANNEL_ID": 1384723383131967622,
     "TESTER_IDS": [],
     "PERFECT_CROWN_TREASURY_CARDS": {
         "mystic": [],
@@ -687,6 +688,42 @@
                         { "tier": "mystic", "chance_percent": 5, "amount": [1, 1] },
                         { "tier": "celestial", "chance_percent": 3, "amount": [1, 1] }
                     ]
+                }
+            }
+        },
+        "secret_santa": {
+            "enabled": true,
+            "season": "2026",
+            "deposit_deadline": "2026-12-23",
+            "reveal_date": "2026-12-25",
+            "min_tiers": ["epic", "legendary", "mystic", "celestial"],
+            "max_message_length": 30,
+            "hidden_bonus_rolls": {
+                "mystic": 3,
+                "celestial": 3
+            }
+        },
+        "gingerbread_drops": {
+            "enabled": true,
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-25",
+            "gift_box": {
+                "timeout_seconds": 70,
+                "candies_range": [50, 150],
+                "roll_tiers": ["rare", "epic"],
+                "potion_types": ["luck", "speed"],
+                "potion_levels": ["i", "ii"]
+            },
+            "snowman": {
+                "interval_hours_choices": [2, 3, 4],
+                "required_players": 5,
+                "timeout_seconds": 90,
+                "rewards": {
+                    "bp_xp": 50,
+                    "roll_tiers": ["epic", "legendary"],
+                    "potion_types": ["luck", "speed"],
+                    "potion_levels": ["ii", "iii"],
+                    "potion_count": [1, 2]
                 }
             }
         }

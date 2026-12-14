@@ -7,7 +7,7 @@ import functions as func
 
 from discord import app_commands
 from discord.ext import commands
-from views import DebugView, ConfirmView, BattlepassXPDropView, RollView
+from views import DebugView, ConfirmView, BattlepassXPDropView, RollView, HolidayGiftBoxDropView, GiantSnowmanDropView
 
 def formatBytes(bytes: int, unit: bool = False):
     if bytes <= 1_000_000_000:
@@ -370,6 +370,93 @@ class TestGroup(app_commands.Group):
         await interaction.response.send_message(
             f"Added `{amount}` community Battle Pass levels.\n{events.community_progress_text()}",
             ephemeral=True
+        )
+
+    @app_commands.command(name="giftbox", description="Spawn a Holiday Gift Box drop in this channel.")
+    async def giftbox(self, interaction: discord.Interaction):
+        import events
+        gift_cfg = events.xmas_gingerbread_settings().get("gift_box") or {}
+        timeout = int(gift_cfg.get("timeout_seconds", 70))
+        view = HolidayGiftBoxDropView(timeout=timeout)
+        await interaction.response.send_message(
+            content=f"**Hurry up! This Holiday Gift Box expires: <t:{round(time.time()) + timeout}:R>**",
+            embed=view.build_embed(),
+            view=view,
+        )
+        view.message = await interaction.original_response()
+        func.logger.info(f"Tester {interaction.user.name}({interaction.user.id}) spawned a Holiday Gift Box drop.")
+
+    @app_commands.command(name="snowman", description="Spawn a Giant Snowman drop in this channel.")
+    @app_commands.describe(required="Number of unique players required to melt it (1-5, default 2 for testing)")
+    async def snowman(self, interaction: discord.Interaction, required: int = 2):
+        if required < 1 or required > 5:
+            return await interaction.response.send_message("`required` must be between 1 and 5.", ephemeral=True)
+
+        import events
+        snowman_cfg = events.xmas_gingerbread_settings().get("snowman") or {}
+        timeout = int(snowman_cfg.get("timeout_seconds", 90))
+        view = GiantSnowmanDropView(required_players=required, timeout=timeout)
+        await interaction.response.send_message(
+            content=f"**Team up! The Giant Snowman freezes solid: <t:{round(time.time()) + timeout}:R>**",
+            embed=view.build_embed(),
+            view=view,
+        )
+        view.message = await interaction.original_response()
+        func.logger.info(
+            f"Tester {interaction.user.name}({interaction.user.id}) spawned a Giant Snowman drop (required={required})."
+        )
+
+    @app_commands.command(name="secretsanta_status", description="Inspect the current Secret Santa pool and state.")
+    async def secretsanta_status(self, interaction: discord.Interaction):
+        from cogs.christmas import load_secret_santa_state
+
+        state = load_secret_santa_state()
+        entries = state.get("entries") or {}
+        lines = [
+            f"Season: `{state.get('season')}` | Revealed: `{state.get('revealed')}` | Participants: `{len(entries)}`",
+        ]
+        for uid, entry in entries.items():
+            note = entry.get("message") or ""
+            note_part = f" | note: `{note}`" if note else ""
+            lines.append(f"• <@{uid}> → `{entry.get('card_id')}` ({entry.get('tier')}){note_part}")
+
+        embed = discord.Embed(
+            title="🎅 Secret Santa Pool (Test)",
+            description="\n".join(lines)[:4000],
+            color=discord.Color.red(),
+        )
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @app_commands.command(name="secretsanta_reveal", description="Force the Secret Santa reveal immediately for testing.")
+    async def secretsanta_reveal(self, interaction: discord.Interaction):
+        from cogs.christmas import run_secret_santa_reveal
+
+        await interaction.response.defer(ephemeral=True)
+        summary = await run_secret_santa_reveal(interaction.client, force=True)
+        status = summary.get("status")
+        if status == "already_revealed":
+            return await interaction.followup.send("Secret Santa has already been revealed. Use `/test secretsanta_reset` first.", ephemeral=True)
+        if status == "empty":
+            return await interaction.followup.send("Secret Santa pool is empty.", ephemeral=True)
+
+        await interaction.followup.send(
+            f"Secret Santa reveal complete!\n"
+            f"• Participants: `{summary.get('count', 0)}`\n"
+            f"• DMs sent: `{summary.get('dm_sent', 0)}` | DMs failed: `{summary.get('dm_failed', 0)}`\n"
+            f"• Hidden bonus rolls granted silently: `{summary.get('bonus_rolls', 0)}`",
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="secretsanta_reset", description="Reset Secret Santa state for testing.")
+    @app_commands.describe(return_cards="Return any bot-escrowed cards back to their depositors (default True)")
+    async def secretsanta_reset(self, interaction: discord.Interaction, return_cards: bool = True):
+        from cogs.christmas import reset_secret_santa_state
+
+        await interaction.response.defer(ephemeral=True)
+        summary = await reset_secret_santa_state(interaction.client, return_cards=return_cards)
+        await interaction.followup.send(
+            f"Secret Santa state reset. Returned `{summary.get('returned_cards', 0)}` bot-escrowed card(s).",
+            ephemeral=True,
         )
 
 class Developer(commands.Cog):
