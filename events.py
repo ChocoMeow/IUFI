@@ -557,11 +557,20 @@ def roll_gift_box_rewards() -> dict[str, Any]:
     }
 
 
-def roll_snowman_rewards() -> dict[str, Any]:
-    """Rolls per-participant Giant Snowman rewards."""
+def roll_snowman_rewards(participant_count: int = 5, max_players: int = 5) -> dict[str, Any]:
+    """Rolls per-participant Giant Snowman rewards, scaled down for partial melts (e.g. 3/5 or 4/5)."""
     snowman_cfg = xmas_gingerbread_settings().get("snowman") or {}
-    rewards_cfg = snowman_cfg.get("rewards") or {}
+    by_count = snowman_cfg.get("rewards_by_count") or {}
+
+    if participant_count >= max_players:
+        rewards_cfg = by_count.get(str(max_players)) or snowman_cfg.get("rewards") or {}
+    else:
+        rewards_cfg = by_count.get(str(participant_count)) or snowman_cfg.get("rewards") or {}
+
     bp_xp = int(_as_float(rewards_cfg.get("bp_xp", 50), 50))
+    if participant_count < max_players and str(participant_count) not in by_count:
+        bp_xp = max(1, round(bp_xp * (participant_count / max(1, max_players))))
+
     roll_tiers = rewards_cfg.get("roll_tiers") or ["epic", "legendary"]
     potion_types = rewards_cfg.get("potion_types") or ["luck", "speed"]
     potion_levels = rewards_cfg.get("potion_levels") or ["ii", "iii"]
@@ -575,11 +584,11 @@ def roll_snowman_rewards() -> dict[str, Any]:
     }
 
 
-def snowman_next_interval_hours() -> int:
+def snowman_next_interval_minutes() -> int:
     snowman_cfg = xmas_gingerbread_settings().get("snowman") or {}
-    choices = snowman_cfg.get("interval_hours_choices") or [2, 3, 4]
+    choices = snowman_cfg.get("interval_minutes_choices") or [95, 145, 190]
     valid = [max(1, int(c)) for c in choices if isinstance(c, (int, float)) and c >= 1]
-    return random.choice(valid or [2, 3, 4])
+    return random.choice(valid or [95, 145, 190])
 
 
 def cooldown_factor() -> float:

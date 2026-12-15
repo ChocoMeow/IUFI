@@ -93,9 +93,15 @@ class HolidayGiftBoxDropView(discord.ui.View):
 
 
 class GiantSnowmanDropView(discord.ui.View):
-    def __init__(self, required_players: int = 5, timeout: float | None = 90) -> None:
+    def __init__(
+        self,
+        required_players: int = 5,
+        min_players: int = 3,
+        timeout: float | None = 300,
+    ) -> None:
         super().__init__(timeout=timeout)
         self.required_players: int = max(1, int(required_players))
+        self.min_players: int = max(1, min(int(min_players), self.required_players))
         self.participants: list[discord.User | discord.Member] = []
         self.participant_ids: set[int] = set()
         self.melted: bool = False
@@ -106,25 +112,98 @@ class GiantSnowmanDropView(discord.ui.View):
     def _update_button_label(self) -> None:
         self.melt_button.label = f"Melt Snowman! ({len(self.participants)}/{self.required_players})"
 
-    async def on_timeout(self) -> None:
+    async def _finalize_melt(self, send_target) -> None:
+        """Grants rewards (full at required_players, scaled down at min_players..required_players-1)."""
+        self.melted = True
         for child in self.children:
             child.disabled = True
-        if self.message and not self.melted:
+        self.stop()
+
+        count = len(self.participants)
+        is_full = count >= self.required_players
+        reward_lines: list[str] = []
+
+        for member in self.participants:
+            rewards = events.roll_snowman_rewards(count, self.required_players)
+            bp_xp = rewards["bp_xp"]
+            roll_tier = rewards["roll_tier"]
+            potion_type = rewards["potion_type"]
+            potion_level = rewards["potion_level"]
+            potion_count = rewards["potion_count"]
+
+            user_data = await func.get_user(member.id)
+            query: dict = {
+                "$inc": {
+                    f"roll.{roll_tier}": 1,
+                    f"potions.{potion_type}_{potion_level}": potion_count,
+                }
+            }
+            xp_text = ""
+            if func.battlepass_enabled() and bp_xp > 0:
+                query = func.add_battlepass_xp(user_data, bp_xp, query=query)
+                xp_text = f"🎫 `{bp_xp} BP XP` • "
+
+            await func.update_user(member.id, query)
+            reward_lines.append(
+                f"{member.mention}: {xp_text}"
+                f"{_tier_emoji(roll_tier)} `1` {roll_tier.title()} Roll • "
+                f"{_potion_emoji(potion_type)} `{potion_count}` {potion_type.title()} {potion_level.upper()}"
+            )
+
+        func.logger.info(
+            f"Giant Snowman melted ({count}/{self.required_players}) by players: "
+            f"[{', '.join(str(m.id) for m in self.participants)}]"
+        )
+
+        status_text = (
+            "🔥 **The Giant Snowman has been melted!**"
+            if is_full
+            else f"🔥 **The Giant Snowman was partially melted ({count}/{self.required_players})!**"
+        )
+        if self.message:
             try:
                 await self.message.edit(
-                    content="❄️ **The Giant Snowman froze solid and can't be melted now!**",
+                    content=status_text,
+                    embed=self.build_embed(),
                     view=self,
                 )
             except discord.HTTPException:
                 pass
+
+        summary = discord.Embed(
+            title="🔥 Giant Snowman Melted!" if is_full else f"🔥 Giant Snowman Partially Melted ({count}/{self.required_players})!",
+            description="\n".join(reward_lines),
+            color=discord.Color.gold(),
+        )
+        await send_target.send(embed=summary)
+
+    async def on_timeout(self) -> None:
+        async with self._lock:
+            if self.melted:
+                return
+            if len(self.participants) >= self.min_players and self.message:
+                await self._finalize_melt(self.message.channel)
+                return
+
+            for child in self.children:
+                child.disabled = True
+            if self.message:
+                try:
+                    await self.message.edit(
+                        content="❄️ **The Giant Snowman froze solid and can't be melted now!**",
+                        view=self,
+                    )
+                except discord.HTTPException:
+                    pass
 
     def build_embed(self) -> discord.Embed:
         embed = discord.Embed(
             title="☃️ Giant Snowman Appeared!",
             description=(
                 f"A **Giant Snowman** is blocking the channel!\n"
-                f"**`{self.required_players}` different members** must team up and click **Melt Snowman!** before it freezes solid.\n\n"
-                f"**Rewards per melter:**\n"
+                f"Team up and click **Melt Snowman!** — `{self.min_players}`+ members melt it for scaled rewards when the timer ends, "
+                f"or **`{self.required_players}/{self.required_players}`** melts it immediately for **full rewards**!\n\n"
+                f"**Full Rewards (`{self.required_players}/{self.required_players}`):**\n"
                 f"• 🎫 `50` Battle Pass XP\n"
                 f"• 🎲 `1` Epic or Legendary Roll\n"
                 f"• 🧪 `1–2` Luck or Speed Potions (Lv. II–III)"
@@ -170,58 +249,4 @@ class GiantSnowmanDropView(discord.ui.View):
                     ephemeral=True,
                 )
 
-            # Enough players joined — melt the snowman and grant rewards!
-            self.melted = True
-            for child in self.children:
-                child.disabled = True
-            self.stop()
-
-            reward_lines: list[str] = []
-            for member in self.participants:
-                rewards = events.roll_snowman_rewards()
-                bp_xp = rewards["bp_xp"]
-                roll_tier = rewards["roll_tier"]
-                potion_type = rewards["potion_type"]
-                potion_level = rewards["potion_level"]
-                potion_count = rewards["potion_count"]
-
-                user_data = await func.get_user(member.id)
-                query: dict = {
-                    "$inc": {
-                        f"roll.{roll_tier}": 1,
-                        f"potions.{potion_type}_{potion_level}": potion_count,
-                    }
-                }
-                xp_text = ""
-                if func.battlepass_enabled() and bp_xp > 0:
-                    query = func.add_battlepass_xp(user_data, bp_xp, query=query)
-                    xp_text = f"🎫 `{bp_xp} BP XP` • "
-
-                await func.update_user(member.id, query)
-                reward_lines.append(
-                    f"{member.mention}: {xp_text}"
-                    f"{_tier_emoji(roll_tier)} `1` {roll_tier.title()} Roll • "
-                    f"{_potion_emoji(potion_type)} `{potion_count}` {potion_type.title()} {potion_level.upper()}"
-                )
-
-            func.logger.info(
-                f"Giant Snowman melted by {len(self.participants)} players: "
-                f"[{', '.join(str(m.id) for m in self.participants)}]"
-            )
-
-            if self.message:
-                try:
-                    await self.message.edit(
-                        content="🔥 **The Giant Snowman has been melted!**",
-                        embed=self.build_embed(),
-                        view=self,
-                    )
-                except discord.HTTPException:
-                    pass
-
-            summary = discord.Embed(
-                title="🔥 Giant Snowman Melted!",
-                description="\n".join(reward_lines),
-                color=discord.Color.gold(),
-            )
-            await interaction.followup.send(embed=summary)
+            await self._finalize_melt(interaction.followup)

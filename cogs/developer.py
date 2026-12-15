@@ -387,23 +387,28 @@ class TestGroup(app_commands.Group):
         func.logger.info(f"Tester {interaction.user.name}({interaction.user.id}) spawned a Holiday Gift Box drop.")
 
     @app_commands.command(name="snowman", description="Spawn a Giant Snowman drop in this channel.")
-    @app_commands.describe(required="Number of unique players required to melt it (1-5, default 2 for testing)")
-    async def snowman(self, interaction: discord.Interaction, required: int = 2):
+    @app_commands.describe(
+        required="Max players for full melt (1-5, default 2 for testing)",
+        min_players="Minimum players for scaled melt on timeout (default 1 for testing)",
+        timeout="Timer in seconds (default from settings, 300s)",
+    )
+    async def snowman(self, interaction: discord.Interaction, required: int = 2, min_players: int = 1, timeout: int = None):
         if required < 1 or required > 5:
             return await interaction.response.send_message("`required` must be between 1 and 5.", ephemeral=True)
 
         import events
         snowman_cfg = events.xmas_gingerbread_settings().get("snowman") or {}
-        timeout = int(snowman_cfg.get("timeout_seconds", 90))
-        view = GiantSnowmanDropView(required_players=required, timeout=timeout)
+        timer = int(timeout) if timeout and timeout >= 5 else int(snowman_cfg.get("timeout_seconds", 300))
+        view = GiantSnowmanDropView(required_players=required, min_players=min_players, timeout=timer)
         await interaction.response.send_message(
-            content=f"**Team up! The Giant Snowman freezes solid: <t:{round(time.time()) + timeout}:R>**",
+            content=f"**Team up! The Giant Snowman freezes solid: <t:{round(time.time()) + timer}:R>**",
             embed=view.build_embed(),
             view=view,
         )
         view.message = await interaction.original_response()
         func.logger.info(
-            f"Tester {interaction.user.name}({interaction.user.id}) spawned a Giant Snowman drop (required={required})."
+            f"Tester {interaction.user.name}({interaction.user.id}) spawned a Giant Snowman drop "
+            f"(min={min_players}, required={required}, timeout={timer}s)."
         )
 
     @app_commands.command(name="secretsanta_status", description="Inspect the current Secret Santa pool and state.")

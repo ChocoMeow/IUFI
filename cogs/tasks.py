@@ -227,13 +227,13 @@ class Tasks(commands.Cog):
         except Exception as e:
             func.logger.error("An exception occurred in the Holiday Gift Box drop task.", exc_info=e)
 
-    @tasks.loop(hours=3.0)
+    @tasks.loop(minutes=145.0)
     async def drop_giant_snowman(self) -> None:
         await self.bot.wait_until_ready()
 
         try:
-            next_hours = events.snowman_next_interval_hours()
-            self.drop_giant_snowman.change_interval(hours=next_hours)
+            next_minutes = events.snowman_next_interval_minutes()
+            self.drop_giant_snowman.change_interval(minutes=next_minutes)
 
             # Avoid spawning a Giant Snowman immediately on every bot restart.
             if not self._snowman_initialized:
@@ -247,16 +247,17 @@ class Tasks(commands.Cog):
             if channel:
                 snowman_cfg = events.xmas_gingerbread_settings().get("snowman") or {}
                 required = int(snowman_cfg.get("required_players", 5))
-                timeout = int(snowman_cfg.get("timeout_seconds", 90))
-                view = GiantSnowmanDropView(required_players=required, timeout=timeout)
+                min_players = int(snowman_cfg.get("min_players", 3))
+                timeout = int(snowman_cfg.get("timeout_seconds", 300))
+                view = GiantSnowmanDropView(required_players=required, min_players=min_players, timeout=timeout)
                 view.message = await channel.send(
                     content=f"**Team up! The Giant Snowman freezes solid: <t:{round(time.time()) + timeout}:R>**",
                     embed=view.build_embed(),
                     view=view,
                 )
                 func.logger.info(
-                    f"A Giant Snowman drop ({required} players) has been posted in {channel.name}({channel.id}). "
-                    f"Next check in {next_hours}h."
+                    f"A Giant Snowman drop ({min_players}-{required} players, {timeout}s) has been posted in {channel.name}({channel.id}). "
+                    f"Next check in {next_minutes}m."
                 )
         except Exception as e:
             func.logger.error("An exception occurred in the Giant Snowman drop task.", exc_info=e)

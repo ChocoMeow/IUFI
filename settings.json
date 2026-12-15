@@ -715,15 +715,39 @@
                 "potion_levels": ["i", "ii"]
             },
             "snowman": {
-                "interval_hours_choices": [2, 3, 4],
+                "interval_minutes_choices": [95, 145, 190],
+                "min_players": 3,
                 "required_players": 5,
-                "timeout_seconds": 90,
+                "timeout_seconds": 300,
                 "rewards": {
                     "bp_xp": 50,
                     "roll_tiers": ["epic", "legendary"],
                     "potion_types": ["luck", "speed"],
                     "potion_levels": ["ii", "iii"],
                     "potion_count": [1, 2]
+                },
+                "rewards_by_count": {
+                    "3": {
+                        "bp_xp": 30,
+                        "roll_tiers": ["rare", "epic"],
+                        "potion_types": ["luck", "speed"],
+                        "potion_levels": ["i", "ii"],
+                        "potion_count": [1, 1]
+                    },
+                    "4": {
+                        "bp_xp": 40,
+                        "roll_tiers": ["epic", "legendary"],
+                        "potion_types": ["luck", "speed"],
+                        "potion_levels": ["ii", "iii"],
+                        "potion_count": [1, 1]
+                    },
+                    "5": {
+                        "bp_xp": 50,
+                        "roll_tiers": ["epic", "legendary"],
+                        "potion_types": ["luck", "speed"],
+                        "potion_levels": ["ii", "iii"],
+                        "potion_count": [1, 2]
+                    }
                 }
             }
         }
